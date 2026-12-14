@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Collections.Generic;
 using System.Text;
 using System.Threading;
@@ -25,6 +26,7 @@ public sealed class CloudflareHttpClient : ICloudflareHttpClient
     private readonly string _defaultClientId;
     private readonly bool _requestResponseLogging;
     private readonly ILogger<CloudflareHttpClient> _logger;
+    private readonly ConditionalWeakTable<string, string> _lookups = new();
     private readonly ConcurrentDictionary<string, byte> _clientIds = new();
     private readonly string _instanceId = Guid.NewGuid().ToString("N");
 
@@ -115,7 +117,7 @@ public sealed class CloudflareHttpClient : ICloudflareHttpClient
     }
 
     private string GetClientId(string apiKey) =>
-        string.Equals(apiKey, _apiKey, StringComparison.Ordinal) ? _defaultClientId : CreateClientId(apiKey);
+        string.Equals(apiKey, _apiKey, StringComparison.Ordinal) ? _defaultClientId : _lookups.GetOrAdd(apiKey, static (key, provider) => provider.CreateClientId(key), this);
 
     private string CreateClientId(string apiKey)
     {
