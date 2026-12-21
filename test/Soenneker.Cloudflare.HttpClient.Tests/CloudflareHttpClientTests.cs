@@ -49,4 +49,25 @@ public class CloudflareHttpClientTests : HostedUnitTest
         if (secondAuthorization != "Bearer second-api-key")
             throw new InvalidOperationException($"Unexpected second authorization header: {secondAuthorization}");
     }
+
+    [Test]
+    public async ValueTask Removing_the_configured_key_leaves_alternate_clients_intact(CancellationToken cancellationToken)
+    {
+        using var cache = new Soenneker.Utils.HttpClientCache.HttpClientCache();
+        var config = new Microsoft.Extensions.Configuration.ConfigurationManager();
+        config["Cloudflare:ApiKey"] = "configured";
+        using var provider = new CloudflareHttpClient(cache, config, Microsoft.Extensions.Logging.Abstractions.NullLogger<CloudflareHttpClient>.Instance);
+        var original = await provider.Get(cancellationToken);
+        var alternate = await provider.Get("alternate", cancellationToken);
+        var copy = new string("configured".ToCharArray());
+        if (!ReferenceEquals(original, await provider.Get(copy, cancellationToken)))
+            throw new InvalidOperationException("Equivalent configured keys must share one client.");
+
+        if (!await provider.Remove(copy, cancellationToken) || provider.RemoveSync(cancellationToken))
+            throw new InvalidOperationException("A removal must be reported exactly once.");
+
+        if (ReferenceEquals(original, await provider.Get(cancellationToken)) ||
+            !ReferenceEquals(alternate, await provider.Get("alternate", cancellationToken)))
+            throw new InvalidOperationException("Client removal affected the wrong cache entry.");
+    }
 }
